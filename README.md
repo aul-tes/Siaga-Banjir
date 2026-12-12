@@ -1,0 +1,29 @@
+# SiagaBanjir (JavaScript + Firebase) — siap GitHub Pages
+
+Versi statis dari SiagaBanjir: tanpa PHP/XAMPP/MySQL. Antarmuka = JavaScript (ES module), login = **Firebase Authentication**, data = **Cloud Firestore** (real-time, tanpa polling).
+
+## Langkah pasang
+1. **Buat proyek** di https://console.firebase.google.com → *Add app* → **Web** → salin `firebaseConfig` ke `js/firebase-config.js`.
+2. **Authentication** → *Sign-in method* → aktifkan **Email/Password** (username diubah menjadi `username@siagabanjir.app`, jadi tidak perlu email asli).
+3. **Firestore Database** → *Create database* → lalu tab **Rules** → tempel isi `firestore.rules` → **Publish**.
+4. Jalankan lokal (modul ES butuh server, bukan klik ganda): `npx serve .` atau `python -m http.server`, buka `http://localhost:8000`.
+5. Di halaman masuk, klik **“Isi data demo”** (muncul hanya saat database kosong). Ini membuat akun `admin/admin123`, `relawan1/relawan123`, `warga1/warga123` dan seluruh data awal. Setelah itu aturan Firestore otomatis mengunci pembuatan akun Admin/Relawan baru.
+6. **GitHub Pages**: push folder ini ke repo → *Settings → Pages → Deploy from branch (main, /root)*. Lalu di Firebase → Authentication → *Settings → Authorized domains* tambahkan `USERNAME.github.io`.
+
+> `apiKey` Firebase memang tampil di kode web; keamanan data dijaga oleh **Firestore Rules**, bukan oleh kerahasiaan key. Ganti kata sandi demo sebelum dipakai sungguhan.
+
+## Pemetaan PHP → JavaScript/Firebase
+| Sebelumnya | Sekarang |
+|---|---|
+| MySQL (`schema.sql`, `seed.sql`) | Koleksi Firestore: `users, sensors, levels, nodes, roads, roadlog, wilayah, logistics, reports, evac` (`js/seed.js`) |
+| Session PHP + bcrypt | Firebase Auth; peran di `users/{uid}.role`; hak akses di `firestore.rules` |
+| `api.php?action=state` (polling) | `onSnapshot` (pembaruan langsung) |
+| `lib/structures.php` | `js/structures.js` — Stack, Queue, LinkedList, Tree (+ rekursi), Graph (Dijkstra min-heap) |
+| `lib/services.php` / `actions.php` | `js/app.js` |
+| `pages/*.php`, `map_svg.php` | fungsi render di `js/app.js` (CSS lama dipakai ulang di `assets/`) |
+
+## Alat sensor (ESP32)
+`api.php?action=sensor_push` tidak ada lagi. Alat dapat memperbarui `sensors/{id}.water_cm` lewat Firestore REST API (butuh akun/token atau aturan khusus), atau gunakan Cloud Function HTTP bila ingin memakai kunci API per sensor.
+
+## Belum dipindahkan
+Halaman Cuaca & Panduan, editor tabel tingkat siaga (nilai default tetap di `js/seed.js`; ubah langsung di Firestore), pelacak nomor rumah, adegan laut di halaman depan, dan pengujian/benchmark PHP (`tests/`). Bisa ditambahkan bertahap.

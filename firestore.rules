@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function role() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
+    function staff() { return signedIn() && (role() == 'Relawan' || role() == 'Admin'); }
+    function admin() { return signedIn() && role() == 'Admin'; }
+    function seeded() { return exists(/databases/$(database)/documents/meta/seeded); }
+
+    match /meta/{d} { allow read: if true; allow create: if admin() && !seeded(); }
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || staff());
+      // Warga hanya boleh membuat akun Warga; akun demo Admin/Relawan hanya bisa dibuat sebelum data awal diisi
+      allow create: if request.auth.uid == uid && (request.resource.data.role == 'Warga' || !seeded());
+      allow update: if request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['home_node']);
+    }
+    match /sensors/{d}   { allow read: if signedIn(); allow write: if admin() || (staff() && !seeded()); }
+    match /levels/{d}    { allow read: if signedIn(); allow write: if admin(); }
+    match /nodes/{d}     { allow read: if signedIn(); allow write: if admin(); }
+    match /roads/{d}     { allow read: if signedIn(); allow write: if staff(); }
+    match /roadlog/{d}   { allow read: if signedIn(); allow write: if staff(); }
+    match /wilayah/{d}   { allow read: if signedIn(); allow write: if staff(); }
+    match /logistics/{d} { allow read: if signedIn(); allow write: if staff(); }
+    match /reports/{d}   { allow read: if signedIn();
+                           allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+                           allow update: if staff(); }
+    match /evac/{d}      { allow read: if staff() || (signedIn() && resource.data.uid == request.auth.uid);
+                           allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+                           allow update: if staff(); }
+  }
+}
