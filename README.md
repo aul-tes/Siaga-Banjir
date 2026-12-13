@@ -39,7 +39,7 @@ Footer aplikasi menampilkan penanda versi (mis. `v4`). Bila tidak muncul setelah
 
 ## Peran Relawan
 - Menu Laporan banjir tidak ada untuk Relawan; laporan warga ditangani lewat **Koordinasi relawan** (antrean → ambil → selesaikan). Laporan yang sudah selesai punya tombol **Minta verifikasi** (Admin melihat penanda 🔔 dan lencana di menu Laporan banjir).
-- Evakuasi & rute: daftar hanya berisi tugas yang diambil relawan itu; jalurnya digambar di peta dengan warna merah muda beranimasi + panah arah.
+- Evakuasi & rute (Relawan): tanpa form minta evakuasi; berisi peta + daftar tugas yang diambil (permintaan evakuasi maupun laporan). Jalur dari lokasi tugas ke posko digambar merah muda beranimasi + panah.
 
 ## Alat sensor (ESP32)
 `api.php?action=sensor_push` tidak ada lagi. Alat dapat memperbarui `sensors/{id}.water_cm` lewat Firestore REST API (butuh akun/token atau aturan khusus), atau gunakan Cloud Function HTTP bila ingin memakai kunci API per sensor.

@@ -6,7 +6,7 @@ import * as SEED from './seed.js';
 import { Stack, Queue, LinkedList, Tree, Graph } from './structures.js';
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
-const BUILD = 'v4';
+const BUILD = 'v5';
 const $ = s => document.querySelector(s), root = $('#root');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const email = u => `${u.trim().toLowerCase()}@siagabanjir.app`;
@@ -119,10 +119,13 @@ const NAV = {
 const head = (k, t, em, p) => `<div class="page-heading"><div><span class="kicker blue">${k}</span><h1>${t} <em>${em}</em></h1><p>${p}</p></div></div>`;
 const chip = s => `<span class="status ${s === 'Selesai' || s === 'Terverifikasi' ? 'ok' : 'wait'}">${esc(s)}</span>`;
 
-function evacRoutes() {   // jalur evakuasi tugas yang sedang dikerjakan relawan ini (warna tersendiri + animasi arah)
-  return S.evac.filter(e => e.assigned === U.uid && e.status === 'Diproses').map(e => {
-    const w = S.wilayah.find(x => x.id === e.shelter), r = w ? findRoute(e.from, w.node, e.people) : findRoute(e.from, 'nearest', e.people);
-    return r.ok ? `<polyline class="evac-line" marker-end="url(#evacArrow)" points="${r.nodes.map(n => n.x + ',' + n.y).join(' ')}"><title>Rumah ${esc(e.house)} → ${esc(r.shelter ? r.shelter.name : w.name)}</title></polyline>` : ''; }).join('');
+const routeOf = i => { const w = i.kind === 'Evakuasi' ? S.wilayah.find(x => x.id === i.shelter) : null; return w ? findRoute(i.node, w.node, i.people || 1) : findRoute(i.node, 'nearest', i.people || 1); };
+const myActive = () => workItems(['Diproses']).filter(i => i.assigned === U.uid);
+function evacRoutes() {   // arah evakuasi untuk semua tugas (permintaan evakuasi & laporan) yang sedang dikerjakan relawan ini
+  const N = nodes();
+  return myActive().map(i => { const r = routeOf(i), n0 = N[i.node], label = (i.house ? 'Rumah ' + i.house : i.area);
+    return (n0 ? `<circle class="evac-start" cx="${n0.x}" cy="${n0.y}" r="11"><title>${esc(label)}</title></circle>` : '') +
+      (r.ok ? `<polyline class="evac-line" marker-end="url(#evacArrow)" points="${r.nodes.map(n => n.x + ',' + n.y).join(' ')}"><title>${esc(label)} → ${esc(r.shelter ? r.shelter.name : '')}</title></polyline>` : ''); }).join('');
 }
 function mapSvg(evac = false) {
   const N = nodes(), rs = roadsSorted(); let houses = '';
@@ -204,11 +207,17 @@ P.reports = () => { const adm = U.role === 'Admin', list = new LinkedList(); [..
   const prog = r => isStaff() ? ` • Tugas: ${esc(r.task_status || 'Menunggu')}${r.assigned_name ? ' oleh ' + esc(r.assigned_name) : ''}${r.verify_requested && r.status !== 'Terverifikasi' ? ' • 🔔 Relawan meminta verifikasi' : ''}` : '';
   const tbl = `<section class="panel table-panel"><div class="panel-head"><b>${adm ? 'Laporan yang masuk' : 'Daftar laporan'}</b><span class="tiny-count">${S.reports.length}</span></div>${list.toArray().reverse().map(r => `<div class="task-row"><div><b>${esc(r.area)}</b> • ${r.depth} cm<div class="task-meta">${esc(r.description)} • ${fmt(r.created)}${prog(r)}</div></div>${chip(r.status)}${verify(r)}</div>`).join('') || '<p class="empty">Belum ada laporan.</p>'}</section>`;
   return head('LAPORAN WARGA', 'Laporan', 'banjir.', adm ? 'Laporan yang masuk. Verifikasi aktif setelah relawan menyelesaikan tugasnya.' : 'Laporan masuk ke antrean tugas lapangan.') + (adm ? tbl : `<div class="dashboard-grid">${form}${tbl}</div>`); };
-P.evacuation = () => { const N = S.nodes.filter(n => n.kind !== 'junction'), rel = U.role === 'Relawan', mineEv = S.evac.filter(e => U.role === 'Admin' || (rel ? e.assigned === U.uid : e.uid === U.uid)).sort((a, b) => b.created - a.created);
-  return head('EVAKUASI', 'Evakuasi &', 'rute aman.', 'Rute dihitung dengan Dijkstra dan menghindari ruas tergenang.') + `<div class="dashboard-grid"${U.role === 'Admin' ? ' style="grid-template-columns:1fr"' : ''}><section class="panel route-panel"><div class="route-controls"><label>Dari<select id="rs">${S.nodes.map(n => `<option value="${n.id}" ${U.home_node === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></label>
-  <label>Ke<select id="re"><option value="nearest">Posko terdekat yang muat</option>${N.filter(n => n.kind === 'shelter').map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><button class="btn primary" id="findRoute">Cari rute</button></div><div class="route-result" id="routeResult">Pilih titik lalu cari rute.</div><div class="map-canvas">${mapSvg(rel)}</div>${rel ? '<div class="map-foot"><span><i class="legend-evac"></i> Arah evakuasi tugas yang sedang kamu kerjakan</span></div>' : ''}</section>
-  ${U.role === 'Admin' ? '' : `<section class="panel form-panel"><b>Minta evakuasi</b><form id="evForm" class="report-form"><label>Lokasi<select name="node">${N.map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><label>Jumlah orang<input type="number" name="people" min="1" max="50" value="1" required></label><label>No. rumah<input name="house" required maxlength="30"></label><label>Catatan<input name="note" maxlength="200"></label><button class="btn primary">Kirim permintaan</button></form></section>`}</div>
-  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>${U.role === 'Admin' ? 'Semua permintaan' : rel ? 'Tugas evakuasi yang kuambil' : 'Permintaan saya'}</b><span class="tiny-count">${mineEv.length}</span></div>${mineEv.map(e => `<div class="task-row"><div><b>Rumah ${esc(e.house)}</b> • ${e.people} orang<div class="task-meta">${esc(e.route || 'Rute belum tersedia')} ${e.distance ? '• jarak ' + e.distance : ''} • ${fmt(e.created)}</div></div>${chip(e.status)}</div>`).join('') || `<p class="empty">${rel ? 'Belum ada tugas evakuasi yang kamu ambil.' : 'Belum ada permintaan.'}</p>`}</section>`; };
+P.evacuation = () => { const N = S.nodes.filter(n => n.kind !== 'junction'), warga = U.role === 'Warga', rel = U.role === 'Relawan', adm = U.role === 'Admin';
+  const mineEv = S.evac.filter(e => adm || e.uid === U.uid).sort((a, b) => b.created - a.created);   // Admin: semua; Warga: miliknya
+  // Relawan: hanya tugas yang ia ambil di Koordinasi relawan (permintaan evakuasi maupun laporan)
+  const act = rel ? myActive().sort((a, b) => a.created - b.created) : [], fin = rel ? workItems(['Selesai']).filter(i => i.assigned === U.uid).sort((a, b) => b.created - a.created).slice(0, 5) : [];
+  const trow = i => { const r = i.st === 'Diproses' ? routeOf(i) : null, meta = r ? (r.ok ? esc(r.nodes.map(n => n.name).join(' → ')) + ' • jarak ' + r.distance : '⚠ ' + esc(r.msg)) : esc(i.route || i.description || '');
+    return `<div class="task-row"><div><span class="chip ${i.kind === 'Evakuasi' ? 'evac' : 'lap'}">${i.kind}</span> <b>${esc(i.house ? 'Rumah ' + i.house : i.area)}</b>${i.people ? ' • ' + i.people + ' orang' : ''}<div class="task-meta">${meta} • ${fmt(i.created)}</div></div>${chip(i.st)}</div>`; };
+  const list = rel ? [...act, ...fin].map(trow).join('') : mineEv.map(e => `<div class="task-row"><div><b>Rumah ${esc(e.house)}</b> • ${e.people} orang<div class="task-meta">${esc(e.route || 'Rute belum tersedia')} ${e.distance ? '• jarak ' + e.distance : ''} • ${fmt(e.created)}</div></div>${chip(e.status)}</div>`).join('');
+  return head('EVAKUASI', 'Evakuasi &', 'rute aman.', 'Rute dihitung dengan Dijkstra dan menghindari ruas tergenang.') + `<div class="dashboard-grid"${warga ? '' : ' style="grid-template-columns:1fr"'}><section class="panel route-panel"><div class="route-controls"><label>Dari<select id="rs">${S.nodes.map(n => `<option value="${n.id}" ${U.home_node === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></label>
+  <label>Ke<select id="re"><option value="nearest">Posko terdekat yang muat</option>${N.filter(n => n.kind === 'shelter').map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><button class="btn primary" id="findRoute">Cari rute</button></div><div class="route-result" id="routeResult">Pilih titik lalu cari rute.</div><div class="map-canvas">${mapSvg(rel)}</div>${rel ? '<div class="map-foot"><span><i class="legend-evac"></i> Arah evakuasi dari lokasi tugas yang sedang kamu kerjakan</span></div>' : ''}</section>
+  ${warga ? `<section class="panel form-panel"><b>Minta evakuasi</b><form id="evForm" class="report-form"><label>Lokasi<select name="node">${N.map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><label>Jumlah orang<input type="number" name="people" min="1" max="50" value="1" required></label><label>No. rumah<input name="house" required maxlength="30"></label><label>Catatan<input name="note" maxlength="200"></label><button class="btn primary">Kirim permintaan</button></form></section>` : ''}</div>
+  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>${adm ? 'Semua permintaan' : rel ? 'Tugas yang kuambil' : 'Permintaan saya'}</b><span class="tiny-count">${rel ? act.length + fin.length : mineEv.length}</span></div>${list || `<p class="empty">${rel ? 'Belum ada tugas yang kamu ambil. Ambil tugas di menu Koordinasi relawan.' : 'Belum ada permintaan.'}</p>`}</section>`; };
 P.volunteer = () => { const adm = U.role === 'Admin', q = workQueue().a, act = workItems(['Diproses']), allDone = workItems(['Selesai']), recent = new Set(allDone.slice(-5).map(i => i.key)),
     done = allDone.filter(i => recent.has(i.key) || (i.kind === 'Laporan' && i.status !== 'Terverifikasi')).reverse();   // laporan belum terverifikasi tetap tampil
   const nm = i => i.assigned_name || (i.assigned === U.uid ? U.name : (S.users.find(u => u.id === i.assigned) || {}).name) || '(nama belum tercatat)';   // nama relawan pelaksana
@@ -255,7 +264,7 @@ const FAQ = {
     ['Bagaimana memperbarui posko dan logistik?', 'Buka Posko & logistik untuk mengubah jumlah pengungsi dan stok barang tiap posko.'],
     ['Bagaimana laporan banjir ditangani?', 'Laporan warga masuk ke antrean di Koordinasi relawan bersama permintaan evakuasi. Ambil tugas, kerjakan, lalu klik Selesaikan.'],
     ['Bagaimana meminta verifikasi laporan?', 'Setelah laporan selesai, klik Minta verifikasi pada bagian Selesai agar Admin memverifikasinya.'],
-    ['Apa arti garis merah muda di peta evakuasi?', 'Itu arah evakuasi dari tugas yang sedang kamu kerjakan, menuju posko tujuan. Jalur menyesuaikan otomatis bila ada jalan yang tergenang.']]
+    ['Apa arti garis merah muda di peta evakuasi?', 'Itu arah evakuasi dari lokasi tugas yang sedang kamu kerjakan (permintaan evakuasi maupun laporan) menuju posko. Titik merah muda menandai lokasi tugas. Jalur menyesuaikan otomatis bila ada jalan yang tergenang.']]
 };
 P.feedback = () => {
   const adm = U.role === 'Admin', fb = [...S.feedback].sort((a, b) => b.created - a.created), st = s => `<span class="status ${s === 'Ditangani' ? 'ok' : 'wait'}">${esc(s)}</span>`;

@@ -185,3 +185,10 @@ input:focus,select:focus,textarea:focus{border-color:#1b7a9c!important;box-shado
 @keyframes evacflow{to{stroke-dashoffset:-21}}
 @media(prefers-reduced-motion:reduce){.evac-line{animation:none}}
 .legend-evac{display:inline-block;width:20px;height:5px;border-radius:3px;background:#d6336c;margin-right:6px;vertical-align:middle}
+
+.evac-start{fill:#d6336c;stroke:#fff;stroke-width:3;pointer-events:none}
+
+/* ---- form di samping peta/daftar tidak ikut melar setinggi panel tetangga ---- */
+.dashboard-grid>.form-panel{grid-template-columns:1fr;align-self:start;align-content:start;gap:14px}
+.report-form{align-content:start}
+.report-form>.btn{grid-column:1/-1}
