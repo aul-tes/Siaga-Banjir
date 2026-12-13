@@ -10,9 +10,19 @@ service cloud.firestore {
     match /meta/{d} { allow read: if true; allow create: if admin() && !seeded(); }
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || staff());
-      // Warga hanya boleh membuat akun Warga; akun demo Admin/Relawan hanya bisa dibuat sebelum data awal diisi
-      allow create: if request.auth.uid == uid && (request.resource.data.role == 'Warga' || !seeded());
-      allow update: if request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['home_node']);
+      // Pendaftar baru SELALU berperan Warga (pendaftar relawan hanya boleh berstatus 'pending').
+      // Akun demo Admin/Relawan hanya bisa dibuat sebelum data awal diisi.
+      allow create: if request.auth.uid == uid && (
+        (request.resource.data.role == 'Warga' && request.resource.data.get('volunteer_status', 'pending') == 'pending')
+        || !seeded());
+      allow update: if admin() || (request.auth.uid == uid && (
+        // Warga mengganti lokasi rumah
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['home_node'])
+        // Warga mengajukan diri jadi relawan (peran tidak berubah, status harus 'pending')
+        || (resource.data.role == 'Warga'
+            && request.resource.data.role == 'Warga'
+            && request.resource.data.get('volunteer_status', '') == 'pending'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requested_role', 'volunteer_status', 'phone', 'skill', 'availability', 'note', 'requested_at']))));
     }
     match /sensors/{d}   { allow read: if signedIn(); allow write: if admin() || (staff() && !seeded()); }
     match /levels/{d}    { allow read: if signedIn(); allow write: if admin(); }

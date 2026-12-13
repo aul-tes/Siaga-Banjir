@@ -22,6 +22,13 @@ Versi statis dari SiagaBanjir: tanpa PHP/XAMPP/MySQL. Antarmuka = JavaScript (ES
 | `lib/services.php` / `actions.php` | `js/app.js` |
 | `pages/*.php`, `map_svg.php` | fungsi render di `js/app.js` (CSS lama dipakai ulang di `assets/`) |
 
+## Pendaftaran Relawan (menu pilih peran)
+- Di halaman **Daftar** ada pilihan peran: **Warga** atau **Relawan**. Relawan mengisi No. HP, keahlian, dan ketersediaan.
+- Demi keamanan, akun baru **selalu dibuat sebagai Warga**. Pendaftar relawan diberi `volunteer_status: "pending"` dan baru menjadi `Relawan` setelah **Admin menyetujui** di menu **Relawan baru** (ada lencana jumlah pendaftar).
+- Warga yang sudah punya akun bisa mendaftar lewat menu **Jadi relawan**.
+- Setelah disetujui, menu relawan terbuka otomatis (profil dipantau real-time, tidak perlu keluar-masuk).
+- **Wajib**: tempel ulang isi `firestore.rules` yang baru ke Firebase Console → Firestore → Rules → **Publish**.
+
 ## Alat sensor (ESP32)
 `api.php?action=sensor_push` tidak ada lagi. Alat dapat memperbarui `sensors/{id}.water_cm` lewat Firestore REST API (butuh akun/token atau aturan khusus), atau gunakan Cloud Function HTTP bila ingin memakai kunci API per sensor.
 

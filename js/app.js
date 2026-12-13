@@ -11,7 +11,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const email = u => `${u.trim().toLowerCase()}@siagabanjir.app`;
 const fmt = t => t ? new Date(t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }) : '-';
 const COLS = ['sensors', 'levels', 'nodes', 'roads', 'wilayah', 'logistics', 'reports', 'evac', 'roadlog'];
-const S = Object.fromEntries(COLS.map(c => [c, []])); let U = null, page = 'dashboard', flashMsg = null, unsubs = [], lastLevel = 0, soundOn = localStorage.getItem('sbSound') === '1';
+const S = { ...Object.fromEntries(COLS.map(c => [c, []])), users: [] }; let U = null, page = 'dashboard', flashMsg = null, unsubs = [], lastLevel = 0, soundOn = localStorage.getItem('sbSound') === '1';
 
 /* ---------- util ---------- */
 const flash = (m, t = 'ok') => { flashMsg = [m, t]; render(); setTimeout(() => { flashMsg = null; render(); }, 4000); };
@@ -24,6 +24,20 @@ const sensors = () => S.sensors.map(s => { const lv = levelsOf(s.kind); let l = 
 const myZones = () => { if (!U || U.role !== 'Warga') return null; const n = nodes()[U.home_node]; return n && n.sensor_id ? [n.sensor_id] : []; };
 const mine = s => { const z = myZones(); return z === null || s.audience.some(a => z.includes(a)); };
 const homeOptions = () => S.nodes.filter(n => n.kind === 'start').map(n => ({ ...n, zone: (S.sensors.find(s => s.id === n.sensor_id) || {}).zone }));
+
+/* ---------- pendaftaran relawan ---------- */
+const SKILLS = ['Evakuasi & SAR', 'Medis & P3K', 'Logistik & dapur umum', 'Komunikasi & pendataan', 'Transportasi / perahu', 'Lainnya'];
+const SHIFTS = ['Kapan saja', 'Pagi – siang', 'Sore – malam', 'Hanya akhir pekan'];
+const opts = (list, sel) => list.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
+const volFields = (v = {}) => `<label>No. HP / WhatsApp<input name="phone" type="tel" required pattern="(\\+62|0)[0-9]{8,13}" placeholder="08xxxxxxxxxx" value="${esc(v.phone)}"></label>
+  <label>Keahlian utama<select name="skill" required><option value="">— pilih —</option>${opts(SKILLS, v.skill)}</select></label>
+  <label>Ketersediaan<select name="availability" required>${opts(SHIFTS, v.availability)}</select></label>
+  <label>Catatan (opsional)<textarea name="note" rows="2" maxlength="200" placeholder="Pengalaman, alat yang dimiliki, dll.">${esc(v.note)}</textarea></label>`;
+const volData = f => ({ requested_role: 'Relawan', volunteer_status: 'pending', phone: f.phone.trim(), skill: f.skill, availability: f.availability, note: (f.note || '').trim(), requested_at: Date.now() });
+const pendingVol = () => S.users.filter(u => u.role === 'Warga' && u.volunteer_status === 'pending');
+const volNotice = () => !U || U.role !== 'Warga' ? '' :
+  U.volunteer_status === 'pending' ? '<div class="flash ok">⏳ Pendaftaran relawanmu sedang menunggu persetujuan Admin. Sementara itu kamu tetap bisa memakai akun sebagai Warga.</div>' :
+  U.volunteer_status === 'rejected' ? '<div class="flash error">Pendaftaran relawanmu belum disetujui. Hubungi Admin untuk ditinjau ulang.</div>' : '';
 
 /* ---------- struktur data di atas data Firestore ---------- */
 const roadStack = () => { const st = new Stack(); S.roadlog.filter(l => !l.undone).sort((a, b) => a.at - b.at).forEach(l => st.push(l)); return st; };       // Stack: riwayat + Undo
@@ -93,9 +107,9 @@ function checkSiren() {
 
 /* ---------- tampilan ---------- */
 const NAV = {
-  Warga: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute']],
+  Warga: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['apply', 'Jadi relawan']],
   Relawan: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['volunteer', 'Koordinasi relawan'], ['posko', 'Posko & logistik']],
-  Admin: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['volunteer', 'Koordinasi relawan'], ['posko', 'Posko & logistik'], ['sensors', 'Sensor & sirine']]
+  Admin: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['volunteer', 'Koordinasi relawan'], ['posko', 'Posko & logistik'], ['sensors', 'Sensor & sirine'], ['approval', 'Relawan baru']]
 };
 const head = (k, t, em, p) => `<div class="page-heading"><div><span class="kicker blue">${k}</span><h1>${t} <em>${em}</em></h1><p>${p}</p></div></div>`;
 const chip = s => `<span class="status ${s === 'Selesai' || s === 'Terverifikasi' ? 'ok' : 'wait'}">${esc(s)}</span>`;
@@ -195,6 +209,21 @@ P.sensors = () => head('PERINGATAN DINI', 'Simulator', 'sensor.', 'Ubah tinggi a
   `<div class="structure-grid">${sensors().map(s => `<section class="panel structure-card sensor-panel ${s.level ? 'danger' : ''}"><span class="kicker blue">${s.kind === 'kali' ? 'SENSOR KALI/SELOKAN' : 'SENSOR GENANGAN'} #${s.id}</span><b>${esc(s.name)}</b><br><span class="level-chip l${s.level}">${s.level ? 'SIAGA ' + s.level + ' • ' + esc(s.label) : 'Normal'}</span>
   <form data-sens="${s.id}" class="inline-form"><input type="range" min="0" max="${levelsOf(s.kind)[3]?.min_cm * 1.25 || 150}" value="${s.water_cm}" oninput="this.nextElementSibling.value=this.value"><output>${s.water_cm}</output> cm <button class="btn small primary">Terapkan</button></form></section>`).join('')}</div>`;
 
+P.apply = () => { const st = U.volunteer_status;
+  const sum = `<div class="task-meta">📞 ${esc(U.phone || '-')} • ${esc(U.skill || '-')} • ${esc(U.availability || '-')}${U.note ? ' • “' + esc(U.note) + '”' : ''}</div>`;
+  const body = st === 'pending' ? `<b>Status: menunggu persetujuan</b>${sum}<p class="muted">Admin akan meninjau pendaftaranmu. Begitu disetujui, menu relawan terbuka otomatis.</p>`
+    : st === 'rejected' ? `<b>Status: belum disetujui</b>${sum}<p class="muted">Hubungi Admin bila ingin ditinjau ulang.</p>`
+    : `<form id="applyForm" class="report-form">${volFields()}<button class="btn primary">Kirim pendaftaran relawan</button></form>`;
+  return head('RELAWAN', 'Jadi', 'relawan.', 'Ajukan diri untuk membantu evakuasi dan posko. Admin akan meninjau pendaftaranmu.') + `<section class="panel form-panel">${body}</section>`; };
+P.approval = () => { const vols = S.users.filter(u => u.requested_role === 'Relawan' || u.role === 'Relawan'),
+    pend = pendingVol().sort((a, b) => (a.requested_at || 0) - (b.requested_at || 0)), rej = vols.filter(u => u.role === 'Warga' && u.volunteer_status === 'rejected'), ok = vols.filter(u => u.role === 'Relawan');
+  const row = (u, btns) => `<div class="task-row"><div><b>${esc(u.name)}</b> <small class="muted">@${esc(u.username)}</small><div class="task-meta">${u.phone ? '📞 ' + esc(u.phone) + ' • ' : ''}${esc(u.skill || '-')} • ${esc(u.availability || '-')}${u.note ? ' • “' + esc(u.note) + '”' : ''}${u.requested_at ? ' • ' + fmt(u.requested_at) : ''}</div></div><div class="actions">${btns}</div></div>`;
+  const yes = u => `<button class="btn small primary" data-approve="${u.id}">Setujui</button>`;
+  return head('ADMIN', 'Persetujuan', 'relawan.', 'Pendaftar relawan baru berstatus Warga sampai kamu menyetujuinya.') +
+  `<section class="panel"><div class="panel-head"><b>Menunggu persetujuan</b><span class="tiny-count">${pend.length}</span></div>${pend.map(u => row(u, yes(u) + `<button class="table-action danger" data-reject="${u.id}">Tolak</button>`)).join('') || '<p class="empty">Tidak ada pendaftar baru.</p>'}</section>
+  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>Relawan aktif</b><span class="tiny-count">${ok.length}</span></div>${ok.map(u => row(u, `<button class="table-action danger" data-revoke="${u.id}">Cabut</button>`)).join('') || '<p class="empty">Belum ada.</p>'}</section>
+  ${rej.length ? `<section class="panel" style="margin-top:18px"><div class="panel-head"><b>Ditolak / dicabut</b><span class="tiny-count">${rej.length}</span></div>${rej.map(u => row(u, yes(u))).join('')}</section>` : ''}`; };
+
 function render() {
   if (!U) return renderLogin();
   const allowed = NAV[U.role].map(n => n[0]); if (!allowed.includes(page)) page = 'dashboard';
@@ -203,9 +232,9 @@ function render() {
   }
   const [bc, bh] = banner();
   root.innerHTML = `<div><div class="haze h1"></div><div class="haze h2"></div><div class="main-area"><header class="topnav"><a class="brand" href="#dashboard"><span class="logo">SB</span><span><b>SiagaBanjir</b><small>FLOOD RESPONSE</small></span></a>
-  <nav class="top-menu">${NAV[U.role].map(n => `<a class="${page === n[0] ? 'active' : ''}" href="#${n[0]}">${n[1]}</a>`).join('')}</nav>
+  <nav class="top-menu">${NAV[U.role].map(n => `<a class="${page === n[0] ? 'active' : ''}" href="#${n[0]}">${n[1]}${n[0] === 'approval' && pendingVol().length ? ` <span class="tiny-count">${pendingVol().length}</span>` : ''}</a>`).join('')}</nav>
   <div class="top-actions"><span class="system-live"><i></i> Real-time</span><button class="btn small outline" id="soundToggle">🔔 Suara: ${soundOn ? 'aktif' : 'mati'}</button><div class="profile"><span class="avatar">${esc(U.name[0].toUpperCase())}</span><div><b>${esc(U.name)}</b><small>${U.role}</small></div></div><button class="btn small primary" id="logout">Keluar</button></div></header>
-  <div class="vertical-social app-vert"><span>KETINTANG</span><span>SURABAYA</span><span>${esc((NAV[U.role].find(n => n[0] === page) || [page, page.toUpperCase()])[1].toUpperCase())}</span></div><main class="content"><div id="alertBanner" class="${bc}" role="alert">${bh}</div>${flashMsg ? `<div class="flash ${flashMsg[1]}">${esc(flashMsg[0])}</div>` : ''}${P[page]()}<footer><span>© 2026 SiagaBanjir • Ketintang, Surabaya</span><span>Mendukung SDG 11 &amp; 13</span></footer></main></div></div>`;
+  <div class="vertical-social app-vert"><span>KETINTANG</span><span>SURABAYA</span><span>${esc((NAV[U.role].find(n => n[0] === page) || [page, page.toUpperCase()])[1].toUpperCase())}</span></div><main class="content"><div id="alertBanner" class="${bc}" role="alert">${bh}</div>${flashMsg ? `<div class="flash ${flashMsg[1]}">${esc(flashMsg[0])}</div>` : ''}${volNotice()}${P[page]()}<footer><span>© 2026 SiagaBanjir • Ketintang, Surabaya</span><span>Mendukung SDG 11 &amp; 13</span></footer></main></div></div>`;
   document.body.className = 'app-shell ocean-app'; bind(); checkSiren();
 }
 let loginMode = 'beranda', seeded = true;
@@ -226,22 +255,31 @@ function renderLogin() {
       <a class="round-btn" href="#" data-mode="masuk">MASUK<i>→</i></a></div>` : ''}
     ${form ? `<section class="login-card page open" id="masuk">
       <span class="kicker">${reg ? 'AKUN BARU' : 'SELAMAT DATANG'}</span>
-      <h2>${reg ? 'Daftar sebagai Warga' : 'Masuk ke SiagaBanjir'}</h2>
+      <h2>${reg ? 'Buat akun baru' : 'Masuk ke SiagaBanjir'}</h2>
       ${flashMsg ? `<div class="flash ${flashMsg[1]}">${esc(flashMsg[0])}</div>` : ''}
       <form id="authForm" class="login-form">
+        ${reg ? `<div class="role-pick" role="radiogroup" aria-label="Pilih peran">
+          <label class="role-card"><input type="radio" name="role" value="Warga" checked><span class="rc-body"><b>🏠 Warga</b><small>Pantau banjir, lapor genangan, minta evakuasi.</small></span></label>
+          <label class="role-card"><input type="radio" name="role" value="Relawan"><span class="rc-body"><b>🦺 Relawan</b><small>Bantu evakuasi &amp; posko. Perlu persetujuan Admin.</small></span></label></div>` : ''}
         ${reg ? '<label>Nama lengkap<input name="name" required maxlength="80" autocomplete="name"></label>' : ''}
         <label>Username<input name="username" required ${reg ? 'pattern="[a-z0-9_]{3,30}"' : ''} autocomplete="username"></label>
         <label>Kata sandi<input type="password" name="password" required minlength="6" autocomplete="${reg ? 'new-password' : 'current-password'}"></label>
-        ${reg ? `<label>Lokasi rumah (titik terdekat)<select name="home" required><option value="">— pilih —</option>${homeOptions().map(o => `<option value="${o.id}">${esc(o.name)} — zona ${esc(o.zone || '-')}</option>`).join('')}</select></label>` : ''}
-        <button class="btn primary">${reg ? 'Buat akun →' : 'Masuk ke dashboard →'}</button>
+        ${reg ? `<fieldset class="role-fields" data-for="Warga"><label>Lokasi rumah (titik terdekat)<select name="home" required><option value="">— pilih —</option>${homeOptions().map(o => `<option value="${o.id}">${esc(o.name)} — zona ${esc(o.zone || '-')}</option>`).join('')}</select></label></fieldset>
+        <fieldset class="role-fields" data-for="Relawan" disabled hidden>${volFields()}<div class="demo-hint" style="margin:0 0 12px">Akun relawan aktif setelah disetujui Admin. Sampai saat itu kamu masuk sebagai Warga.</div></fieldset>` : ''}
+        <button class="btn primary" id="authBtn">${reg ? 'Buat akun Warga →' : 'Masuk ke dashboard →'}</button>
       </form>
-      <p class="muted" style="margin-top:14px">${reg ? 'Sudah punya akun?' : 'Belum punya akun?'} <a class="text-link" href="#" data-mode="${reg ? 'masuk' : 'daftar'}">${reg ? 'Masuk' : 'Daftar sebagai Warga'}</a></p>
+      <p class="muted" style="margin-top:14px">${reg ? 'Sudah punya akun?' : 'Belum punya akun?'} <a class="text-link" href="#" data-mode="${reg ? 'masuk' : 'daftar'}">${reg ? 'Masuk' : 'Daftar'}</a></p>
     </section>` : ''}
   </div><p class="login-credit">© 2026 SiagaBanjir • Pemantauan banjir Ketintang, Surabaya</p>`;
   document.querySelectorAll('[data-mode]').forEach(a => a.onclick = e => { e.preventDefault(); loginMode = a.dataset.mode; flashMsg = null; renderLogin(); });
+  document.querySelectorAll('input[name=role]').forEach(r => r.onchange = () => { const v = $('input[name=role]:checked').value;
+    document.querySelectorAll('.role-fields').forEach(fs => { const on = fs.dataset.for === v; fs.disabled = !on; fs.hidden = !on; });
+    $('#authBtn').textContent = v === 'Relawan' ? 'Kirim pendaftaran relawan →' : 'Buat akun Warga →'; });
   $('#authForm')?.addEventListener('submit', async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target));
-    try { if (reg) { const c = await createUserWithEmailAndPassword(auth, email(f.username), f.password);
-        await setDoc(doc(db, 'users', c.user.uid), { username: f.username, name: f.name.trim(), role: 'Warga', home_node: f.home }); }
+    try { if (reg) { const vol = f.role === 'Relawan', c = await createUserWithEmailAndPassword(auth, email(f.username), f.password);
+        // Akun selalu dibuat sebagai Warga; pendaftar relawan diberi status 'pending' sampai disetujui Admin.
+        await setDoc(doc(db, 'users', c.user.uid), { username: f.username, name: f.name.trim(), role: 'Warga', ...(vol ? { home_node: null, ...volData(f) } : { home_node: f.home }) });
+        flash(vol ? 'Pendaftaran relawan terkirim. Menunggu persetujuan Admin.' : 'Akun berhasil dibuat.'); }
       else await signInWithEmailAndPassword(auth, email(f.username), f.password); }
     catch (err) { flash(err.code === 'auth/email-already-in-use' ? 'Username sudah dipakai.' : 'Username atau kata sandi salah / pendaftaran gagal.', 'error'); } });
 }
@@ -261,6 +299,11 @@ function bind() {
   on('[data-logadd]', 'submit', (el, e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(el)), pid = el.dataset.logadd;
     addDoc(collection(db, 'logistics'), { posko: pid, item: f.item.trim(), needed: +f.needed, avail: 0, seq: S.logistics.filter(x => x.posko === pid).length + 1 }); });
   const hs = $('#homeSel'); if (hs) hs.onchange = async () => { await updateDoc(doc(db, 'users', U.uid), { home_node: hs.value }); U.home_node = hs.value; render(); };
+  const af = $('#applyForm'); if (af) af.onsubmit = async e => { e.preventDefault(); await updateDoc(doc(db, 'users', U.uid), volData(Object.fromEntries(new FormData(af)))); flash('Pendaftaran relawan terkirim. Menunggu persetujuan Admin.'); };
+  const setVol = (id, d, m) => updateDoc(doc(db, 'users', id), d).then(() => flash(m)).catch(() => flash('Gagal memperbarui pengguna.', 'error'));
+  on('[data-approve]', 'click', el => setVol(el.dataset.approve, { role: 'Relawan', volunteer_status: 'approved', approved_at: Date.now(), approved_by: U.uid }, 'Relawan disetujui.'));
+  on('[data-reject]', 'click', el => setVol(el.dataset.reject, { volunteer_status: 'rejected' }, 'Pendaftaran ditolak.'));
+  on('[data-revoke]', 'click', el => confirm('Cabut status relawan akun ini?') && setVol(el.dataset.revoke, { role: 'Warga', volunteer_status: 'rejected' }, 'Status relawan dicabut.'));
   const rf = $('#repForm'); if (rf) rf.onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(rf)), road = S.roads.find(r => r.id === f.road);
     await addDoc(collection(db, 'reports'), { uid: U.uid, road_id: f.road, area: road.name, depth: +f.depth, description: f.desc.trim(), house: f.house.trim(), status: 'Menunggu verifikasi', task_status: 'Menunggu', created: Date.now() }); flash('Laporan terkirim.'); };
   const ef = $('#evForm'); if (ef) ef.onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(ef)); if (!/^[A-Za-z0-9\/\- .]{1,30}$/.test(f.house)) return flash('Nomor rumah tidak valid.', 'error'); enqueueEvac(f.node, +f.people, f.note.trim(), f.house.trim()); };
@@ -286,15 +329,26 @@ async function seedAll() {
 }
 
 /* ---------- sesi + listener real-time ---------- */
-onAuthStateChanged(auth, async user => {
+let userUnsub = null, attachedRole = null;
+function listen() {   // pasang ulang listener koleksi sesuai peran
   unsubs.forEach(f => f()); unsubs = [];
-  if (!user) { U = null; render(); return; }
-  const snap = await getDoc(doc(db, 'users', user.uid)); if (!snap.exists()) { U = null; return; }
-  U = { uid: user.uid, ...snap.data() }; page = location.hash.slice(1) || 'dashboard';
   COLS.forEach(c => {
     const ref = (c === 'evac' && U.role === 'Warga') ? query(collection(db, c), where('uid', '==', U.uid)) : collection(db, c);   // warga hanya membaca permintaan miliknya
     unsubs.push(onSnapshot(ref, qs => { S[c] = qs.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => console.warn(c, e.code)));
   });
+  if (U.role === 'Admin') unsubs.push(onSnapshot(collection(db, 'users'), qs => { S.users = qs.docs.map(d => ({ id: d.id, ...d.data() })); render(); }, e => console.warn('users', e.code)));
+}
+onAuthStateChanged(auth, user => {
+  unsubs.forEach(f => f()); unsubs = []; if (userUnsub) userUnsub(); userUnsub = null; attachedRole = null; S.users = [];
+  if (!user) { U = null; render(); return; }
+  // Dokumen profil dipantau langsung: peran berubah (mis. disetujui jadi Relawan) tanpa perlu keluar-masuk.
+  userUnsub = onSnapshot(doc(db, 'users', user.uid), snap => {
+    if (!snap.exists()) { U = null; return; }
+    const prev = U && U.role; if (!U) page = location.hash.slice(1) || 'dashboard';
+    U = { uid: user.uid, ...snap.data() };
+    if (attachedRole !== U.role) { attachedRole = U.role; listen(); if (prev === 'Warga' && U.role === 'Relawan') flash('Selamat! Pendaftaran relawanmu disetujui.'); }
+    else render();
+  }, e => console.warn('users/me', e.code));
 });
 getDoc(doc(db, 'meta', 'seeded')).then(d => { seeded = d.exists(); if (!U) renderLogin(); }).catch(() => { seeded = false; if (!U) renderLogin(); });
 renderLogin();

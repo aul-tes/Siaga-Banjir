@@ -159,3 +159,18 @@ input:focus,select:focus,textarea:focus{border-color:#1b7a9c!important;box-shado
 .phone-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}.phone-grid div{padding:16px;border-radius:14px;background:#eef6fa;text-align:center}.phone-grid b{display:block;font:800 28px 'Montserrat',sans-serif;color:#1b6f8e}.phone-grid span{font-size:12px;color:#5d7a8c}
 @media(max-width:900px){.weather-grid{grid-template-columns:1fr}}
 @media print{.topnav,.haze,.no-print,.app-vert,#alertBanner,footer{display:none!important}.ocean-app{background:#fff!important}.ocean-app .page-heading h1,.ocean-app .page-heading p{color:#000;text-shadow:none}.panel{box-shadow:none!important;border:1px solid #ccc!important}}
+
+/* ---- pilih peran saat daftar (Warga / Relawan) ---- */
+.flash.error{background:#fdeceb;color:#a33a37;border:1px solid #f4c7c5}
+.login-card.page{max-height:calc(100% - 28px);overflow-y:auto}
+.login-card .login-form textarea{width:100%;margin-top:5px;padding:10px 13px;font-size:13px;border:1px solid var(--line);border-radius:10px;resize:vertical}
+.login-card .login-form fieldset.role-fields{border:0;padding:0;margin:0;min-width:0}
+.login-card .login-form .role-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.login-card .login-form .role-card{position:relative;display:block;margin:0;cursor:pointer}
+.login-card .login-form .role-card input{position:absolute;opacity:0;width:0;height:0;margin:0;padding:0}
+.role-card .rc-body{display:block;height:100%;padding:12px;border:1.5px solid var(--line);border-radius:14px;background:#fff;transition:.15s}
+.role-card .rc-body b{display:block;font-size:13px;color:var(--ink);margin-bottom:3px}
+.role-card .rc-body small{display:block;font-size:10.5px;line-height:1.4;color:var(--muted);font-weight:500}
+.role-card:hover .rc-body{border-color:var(--brand2)}
+.role-card input:checked + .rc-body{border-color:var(--brand);background:var(--brand-soft);box-shadow:0 0 0 3px #2ba6c833}
+.role-card input:focus-visible + .rc-body{outline:2px solid var(--brand);outline-offset:2px}
