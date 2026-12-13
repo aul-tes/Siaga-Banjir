@@ -34,6 +34,10 @@ Versi statis dari SiagaBanjir: tanpa PHP/XAMPP/MySQL. Antarmuka = JavaScript (ES
 - Admin: Laporan hanya berisi laporan masuk; **Verifikasi** aktif setelah relawan menyelesaikan tugas. Evakuasi & rute tanpa form minta evakuasi. Koordinasi relawan menampilkan nama pelaksana, tanpa tombol ambil/selesaikan.
 - Koleksi baru `feedback` — **tempel ulang `firestore.rules`** lalu Publish.
 
+## Peran Relawan
+- Menu Laporan banjir tidak ada untuk Relawan; laporan warga ditangani lewat **Koordinasi relawan** (antrean → ambil → selesaikan). Laporan yang sudah selesai punya tombol **Minta verifikasi** (Admin melihat penanda 🔔 dan lencana di menu Laporan banjir).
+- Evakuasi & rute: daftar hanya berisi tugas yang diambil relawan itu; jalurnya digambar di peta dengan warna merah muda beranimasi + panah arah.
+
 ## Alat sensor (ESP32)
 `api.php?action=sensor_push` tidak ada lagi. Alat dapat memperbarui `sensors/{id}.water_cm` lewat Firestore REST API (butuh akun/token atau aturan khusus), atau gunakan Cloud Function HTTP bila ingin memakai kunci API per sensor.
 

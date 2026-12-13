@@ -35,7 +35,7 @@ const volFields = (v = {}) => `<label>No. HP / WhatsApp<input name="phone" type=
   <label>Catatan (opsional)<textarea name="note" rows="2" maxlength="200" placeholder="Pengalaman, alat yang dimiliki, dll.">${esc(v.note)}</textarea></label>`;
 const volData = f => ({ requested_role: 'Relawan', volunteer_status: 'pending', phone: f.phone.trim(), skill: f.skill, availability: f.availability, note: (f.note || '').trim(), requested_at: Date.now() });
 const pendingVol = () => S.users.filter(u => u.role === 'Warga' && u.volunteer_status === 'pending');
-const badgeOf = k => U.role !== 'Admin' ? 0 : k === 'approval' ? pendingVol().length : k === 'feedback' ? S.feedback.filter(f => f.status === 'Baru').length : 0;
+const badgeOf = k => U.role !== 'Admin' ? 0 : k === 'approval' ? pendingVol().length : k === 'feedback' ? S.feedback.filter(f => f.status === 'Baru').length : k === 'reports' ? S.reports.filter(r => r.verify_requested && r.status !== 'Terverifikasi').length : 0;
 const volNotice = () => !U || U.role !== 'Warga' ? '' :
   U.volunteer_status === 'pending' ? '<div class="flash ok">⏳ Pendaftaran relawanmu sedang menunggu persetujuan Admin. Sementara itu kamu tetap bisa memakai akun sebagai Warga.</div>' :
   U.volunteer_status === 'rejected' ? '<div class="flash error">Pendaftaran relawanmu belum disetujui. Hubungi Admin untuk ditinjau ulang.</div>' : '';
@@ -109,13 +109,18 @@ function checkSiren() {
 /* ---------- tampilan ---------- */
 const NAV = {
   Warga: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['apply', 'Jadi relawan'], ['feedback', 'Bantuan & masukan']],
-  Relawan: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['volunteer', 'Koordinasi relawan'], ['posko', 'Posko & logistik'], ['feedback', 'Bantuan & masukan']],
+  Relawan: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['evacuation', 'Evakuasi & rute'], ['volunteer', 'Koordinasi relawan'], ['posko', 'Posko & logistik'], ['feedback', 'Bantuan & masukan']],
   Admin: [['dashboard', 'Overview'], ['map', 'Peta kawasan'], ['reports', 'Laporan banjir'], ['evacuation', 'Evakuasi & rute'], ['volunteer', 'Koordinasi relawan'], ['posko', 'Posko & logistik'], ['sensors', 'Sensor & sirine'], ['approval', 'Relawan baru'], ['feedback', 'Bantuan & masukan']]
 };
 const head = (k, t, em, p) => `<div class="page-heading"><div><span class="kicker blue">${k}</span><h1>${t} <em>${em}</em></h1><p>${p}</p></div></div>`;
 const chip = s => `<span class="status ${s === 'Selesai' || s === 'Terverifikasi' ? 'ok' : 'wait'}">${esc(s)}</span>`;
 
-function mapSvg() {
+function evacRoutes() {   // jalur evakuasi tugas yang sedang dikerjakan relawan ini (warna tersendiri + animasi arah)
+  return S.evac.filter(e => e.assigned === U.uid && e.status === 'Diproses').map(e => {
+    const w = S.wilayah.find(x => x.id === e.shelter), r = w ? findRoute(e.from, w.node, e.people) : findRoute(e.from, 'nearest', e.people);
+    return r.ok ? `<polyline class="evac-line" marker-end="url(#evacArrow)" points="${r.nodes.map(n => n.x + ',' + n.y).join(' ')}"><title>Rumah ${esc(e.house)} → ${esc(r.shelter ? r.shelter.name : w.name)}</title></polyline>` : ''; }).join('');
+}
+function mapSvg(evac = false) {
   const N = nodes(), rs = roadsSorted(); let houses = '';
   [[45,155,220,38],[350,150,300,42],[735,155,220,38],[45,235,220,55],[350,235,125,55],[535,235,115,55],[735,235,220,55],[45,340,220,58],[350,340,125,58],[535,340,115,58],[735,340,220,58],[350,445,300,42],[735,445,220,35]]
     .forEach(([x, y, w, h]) => { const c = Math.max(2, Math.floor(w / 42)), r = Math.max(1, Math.floor(h / 30));
@@ -126,7 +131,7 @@ function mapSvg() {
   <g class="road-base"><path d="M-20 205 H1020"/><path d="M-20 420 H1020"/><path d="M300 -20 V650"/><path d="M690 -20 V650"/><path d="M70 310 H930"/><path d="M500 100 V530"/></g>
   <g class="flood-bands">${rs.filter(r => r.flooded).map(r => `<path class="flood-band" d="${line(r)}"/>`).join('')}</g>
   <g class="road-segments">${rs.map(r => `<path data-road="${r.id}" data-name="${esc(r.name)}" class="road-hit ${r.flooded ? 'closed' : ''}" d="${line(r)}"><title>${esc(r.name)} — ${r.flooded ? 'TERGENANG' : 'aman'}</title></path>`).join('')}</g>
-  <g class="houses">${houses}</g><g id="routeLayer"></g>
+  <g class="houses">${houses}</g><g id="routeLayer"></g>${evac ? `<defs><marker id="evacArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#d6336c"/></marker></defs><g class="evac-layer">${evacRoutes()}</g>` : ''}
   <g class="graph-points">${S.nodes.map(n => `<circle class="gp ${n.kind}" cx="${n.x}" cy="${n.y}" r="${n.kind === 'junction' ? 5 : 9}"><title>${esc(n.name)}</title></circle>`).join('')}</g>
   <g>${waiting}</g></svg>`;
 }
@@ -192,20 +197,24 @@ P.reports = () => { const adm = U.role === 'Admin', list = new LinkedList(); [..
   <label>Tinggi genangan (cm)<input type="number" name="depth" min="0" max="300" required></label><label>No. rumah<input name="house" maxlength="30"></label><label>Keterangan<textarea name="desc" required maxlength="200"></textarea></label><button class="btn primary">Kirim laporan</button></form></section>`;
   // Tombol verifikasi (Admin/Relawan) baru aktif setelah relawan menyelesaikan tugas lapangan laporan tersebut.
   const verify = r => !isStaff() || r.status === 'Terverifikasi' ? '' : r.task_status === 'Selesai' ? `<button class="table-action" data-verify="${r.id}">Verifikasi</button>` : `<button class="table-action" disabled title="Aktif setelah relawan menyelesaikan tugas">Verifikasi</button>`;
-  const prog = r => isStaff() ? ` • Tugas: ${esc(r.task_status || 'Menunggu')}${r.assigned_name ? ' oleh ' + esc(r.assigned_name) : ''}` : '';
+  const prog = r => isStaff() ? ` • Tugas: ${esc(r.task_status || 'Menunggu')}${r.assigned_name ? ' oleh ' + esc(r.assigned_name) : ''}${r.verify_requested && r.status !== 'Terverifikasi' ? ' • 🔔 Relawan meminta verifikasi' : ''}` : '';
   const tbl = `<section class="panel table-panel"><div class="panel-head"><b>${adm ? 'Laporan yang masuk' : 'Daftar laporan'}</b><span class="tiny-count">${S.reports.length}</span></div>${list.toArray().reverse().map(r => `<div class="task-row"><div><b>${esc(r.area)}</b> • ${r.depth} cm<div class="task-meta">${esc(r.description)} • ${fmt(r.created)}${prog(r)}</div></div>${chip(r.status)}${verify(r)}</div>`).join('') || '<p class="empty">Belum ada laporan.</p>'}</section>`;
   return head('LAPORAN WARGA', 'Laporan', 'banjir.', adm ? 'Laporan yang masuk. Verifikasi aktif setelah relawan menyelesaikan tugasnya.' : 'Laporan masuk ke antrean tugas lapangan.') + (adm ? tbl : `<div class="dashboard-grid">${form}${tbl}</div>`); };
-P.evacuation = () => { const N = S.nodes.filter(n => n.kind !== 'junction'), mineEv = S.evac.filter(e => isStaff() || e.uid === U.uid).sort((a, b) => b.created - a.created);
+P.evacuation = () => { const N = S.nodes.filter(n => n.kind !== 'junction'), rel = U.role === 'Relawan', mineEv = S.evac.filter(e => U.role === 'Admin' || (rel ? e.assigned === U.uid : e.uid === U.uid)).sort((a, b) => b.created - a.created);
   return head('EVAKUASI', 'Evakuasi &', 'rute aman.', 'Rute dihitung dengan Dijkstra dan menghindari ruas tergenang.') + `<div class="dashboard-grid"${U.role === 'Admin' ? ' style="grid-template-columns:1fr"' : ''}><section class="panel route-panel"><div class="route-controls"><label>Dari<select id="rs">${S.nodes.map(n => `<option value="${n.id}" ${U.home_node === n.id ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select></label>
-  <label>Ke<select id="re"><option value="nearest">Posko terdekat yang muat</option>${N.filter(n => n.kind === 'shelter').map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><button class="btn primary" id="findRoute">Cari rute</button></div><div class="route-result" id="routeResult">Pilih titik lalu cari rute.</div><div class="map-canvas">${mapSvg()}</div></section>
+  <label>Ke<select id="re"><option value="nearest">Posko terdekat yang muat</option>${N.filter(n => n.kind === 'shelter').map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><button class="btn primary" id="findRoute">Cari rute</button></div><div class="route-result" id="routeResult">Pilih titik lalu cari rute.</div><div class="map-canvas">${mapSvg(rel)}</div>${rel ? '<div class="map-foot"><span><i class="legend-evac"></i> Arah evakuasi tugas yang sedang kamu kerjakan</span></div>' : ''}</section>
   ${U.role === 'Admin' ? '' : `<section class="panel form-panel"><b>Minta evakuasi</b><form id="evForm" class="report-form"><label>Lokasi<select name="node">${N.map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</select></label><label>Jumlah orang<input type="number" name="people" min="1" max="50" value="1" required></label><label>No. rumah<input name="house" required maxlength="30"></label><label>Catatan<input name="note" maxlength="200"></label><button class="btn primary">Kirim permintaan</button></form></section>`}</div>
-  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>${isStaff() ? 'Semua permintaan' : 'Permintaan saya'}</b></div>${mineEv.map(e => `<div class="task-row"><div><b>Rumah ${esc(e.house)}</b> • ${e.people} orang<div class="task-meta">${esc(e.route || 'Rute belum tersedia')} ${e.distance ? '• jarak ' + e.distance : ''} • ${fmt(e.created)}</div></div>${chip(e.status)}</div>`).join('') || '<p class="empty">Belum ada permintaan.</p>'}</section>`; };
-P.volunteer = () => { const adm = U.role === 'Admin', q = workQueue().a, act = workItems(['Diproses']), done = workItems(['Selesai']).slice(-5).reverse();
+  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>${U.role === 'Admin' ? 'Semua permintaan' : rel ? 'Tugas evakuasi yang kuambil' : 'Permintaan saya'}</b><span class="tiny-count">${mineEv.length}</span></div>${mineEv.map(e => `<div class="task-row"><div><b>Rumah ${esc(e.house)}</b> • ${e.people} orang<div class="task-meta">${esc(e.route || 'Rute belum tersedia')} ${e.distance ? '• jarak ' + e.distance : ''} • ${fmt(e.created)}</div></div>${chip(e.status)}</div>`).join('') || `<p class="empty">${rel ? 'Belum ada tugas evakuasi yang kamu ambil.' : 'Belum ada permintaan.'}</p>`}</section>`; };
+P.volunteer = () => { const adm = U.role === 'Admin', q = workQueue().a, act = workItems(['Diproses']), allDone = workItems(['Selesai']), recent = new Set(allDone.slice(-5).map(i => i.key)),
+    done = allDone.filter(i => recent.has(i.key) || (i.kind === 'Laporan' && i.status !== 'Terverifikasi')).reverse();   // laporan belum terverifikasi tetap tampil
   const nm = i => i.assigned_name || (S.users.find(u => u.id === i.assigned) || {}).name || '-';   // nama relawan pelaksana
+  // Laporan selesai: label Selesai + (relawan pelaksana) tombol Minta verifikasi agar Admin memverifikasi
+  const doneBtn = i => i.kind !== 'Laporan' ? chip('Selesai')
+    : `<div class="actions">${chip('Selesai')}${i.status === 'Terverifikasi' ? chip('Terverifikasi') : i.verify_requested ? '<span class="status wait">Menunggu verifikasi Admin</span>' : (!adm && i.assigned === U.uid ? `<button class="btn small primary" data-reqver="${i.id}">Minta verifikasi</button>` : '')}</div>`;
   const row = (i, btn, who) => `<div class="task-row"><div><span class="chip ${i.kind === 'Evakuasi' ? 'evac' : 'lap'}">${i.kind}</span> <b>${esc(i.house ? 'Rumah ' + i.house : i.area)}</b>${who ? ` <span class="chip house">👤 ${esc(nm(i))}</span>` : ''}<div class="task-meta">${esc(i.route || i.description || '')} • ${fmt(i.created)}</div></div>${btn}</div>`;
   return head('KOORDINASI', 'Tugas', 'lapangan.', adm ? 'Pantauan Admin: antrean FIFO dan relawan yang mengerjakan tiap tugas.' : 'Antrean FIFO: yang masuk paling awal ada di atas.') + `<section class="panel"><div class="panel-head"><b>Antrean evakuasi</b><span class="tiny-count">${q.length}</span></div>${q.map((i, k) => row(i, `${k === 0 ? '<span class="first-tag">Paling awal</span>' : ''}${adm ? '' : `<button class="btn small primary" data-take="${i.key}">Ambil tugas</button>`}`)).join('') || '<p class="empty">Antrean kosong.</p>'}</section>
   <section class="panel" style="margin-top:18px"><div class="panel-head"><b>Sedang dikerjakan</b><span class="tiny-count">${act.length}</span></div>${act.map(i => row(i, adm ? chip('Diproses') : `<button class="btn small primary" data-done="${i.key}">Selesaikan</button>`, true)).join('') || '<p class="empty">Tidak ada.</p>'}</section>
-  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>Selesai (terbaru)</b></div>${done.map(i => row(i, chip('Selesai'), true)).join('') || '<p class="empty">Belum ada.</p>'}</section>`; };
+  <section class="panel" style="margin-top:18px"><div class="panel-head"><b>Selesai (terbaru)</b></div>${done.map(i => row(i, doneBtn(i), true)).join('') || '<p class="empty">Belum ada.</p>'}</section>`; };
 P.posko = () => { const t = tree(), tot = t.rekap(), pk = S.wilayah.filter(w => w.type === 'posko');
   return head('POSKO & LOGISTIK', 'Posko &', 'logistik.', 'Pohon wilayah dengan rekap rekursif; logistik disimpan sebagai Linked List.') + `<div class="structure-grid"><section class="panel structure-card"><b>Pohon wilayah</b><div class="tree-list">${t.preorder().map(([n, d]) => `<div class="tree-row" style="margin-left:${d * 18}px"><span class="t-type">${n.type}</span> ${esc(n.name)}${n.type === 'posko' ? ` — ${n.occupants}/${n.capacity}` : ''}</div>`).join('')}</div><p class="muted">Total kapasitas ${tot.capacity}, pengungsi ${tot.occupants}, sisa ${tot.sisa}.</p></section>
   ${pk.map(p => `<section class="panel structure-card"><b>${esc(p.name)}</b> <small class="muted">${p.occupants}/${p.capacity} orang</small>${isStaff() ? `<form data-occ="${p.id}" class="inline-form"><input type="number" name="occ" min="0" max="${p.capacity}" value="${p.occupants}"><button class="btn small outline">Ubah pengungsi</button></form>` : ''}
@@ -240,7 +249,9 @@ const FAQ = {
   Relawan: [['Bagaimana cara mengambil tugas?', 'Buka Koordinasi relawan. Antrean berurutan (FIFO), jadi kerjakan yang berlabel Paling awal dulu. Klik Ambil tugas, lalu Selesaikan setelah beres.'],
     ['Bagaimana mengubah status jalan?', 'Di Peta kawasan, klik ruas jalan atau gunakan saklar di daftar. Salah klik? Pakai tombol Batalkan perubahan terakhir.'],
     ['Bagaimana memperbarui posko dan logistik?', 'Buka Posko & logistik untuk mengubah jumlah pengungsi dan stok barang tiap posko.'],
-    ['Kapan laporan bisa diverifikasi?', 'Tombol Verifikasi aktif setelah tugas laporan berstatus Selesai.']]
+    ['Bagaimana laporan banjir ditangani?', 'Laporan warga masuk ke antrean di Koordinasi relawan bersama permintaan evakuasi. Ambil tugas, kerjakan, lalu klik Selesaikan.'],
+    ['Bagaimana meminta verifikasi laporan?', 'Setelah laporan selesai, klik Minta verifikasi pada bagian Selesai agar Admin memverifikasinya.'],
+    ['Apa arti garis merah muda di peta evakuasi?', 'Itu arah evakuasi dari tugas yang sedang kamu kerjakan, menuju posko tujuan. Jalur menyesuaikan otomatis bila ada jalan yang tergenang.']]
 };
 P.feedback = () => {
   const adm = U.role === 'Admin', fb = [...S.feedback].sort((a, b) => b.created - a.created), st = s => `<span class="status ${s === 'Ditangani' ? 'ok' : 'wait'}">${esc(s)}</span>`;
@@ -332,6 +343,7 @@ function bind() {
   on('[data-approve]', 'click', el => setVol(el.dataset.approve, { role: 'Relawan', volunteer_status: 'approved', approved_at: Date.now(), approved_by: U.uid }, 'Relawan disetujui.'));
   on('[data-reject]', 'click', el => setVol(el.dataset.reject, { volunteer_status: 'rejected' }, 'Pendaftaran ditolak.'));
   on('[data-revoke]', 'click', el => confirm('Cabut status relawan akun ini?') && setVol(el.dataset.revoke, { role: 'Warga', volunteer_status: 'rejected' }, 'Status relawan dicabut.'));
+  on('[data-reqver]', 'click', el => updateDoc(doc(db, 'reports', el.dataset.reqver), { verify_requested: true, verify_requested_at: Date.now() }).then(() => flash('Permintaan verifikasi dikirim ke Admin.')).catch(() => flash('Gagal mengirim permintaan.', 'error')));
   const ff = $('#fbForm'); if (ff) ff.onsubmit = async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(ff));
     try { await addDoc(collection(db, 'feedback'), { uid: U.uid, name: U.name, role: U.role, category: f.category, message: f.message.trim(), status: 'Baru', created: Date.now() }); flash('Terima kasih! Masukanmu sudah dikirim ke Admin.'); }
     catch (err) { flash('Gagal mengirim masukan.', 'error'); } };

@@ -179,3 +179,9 @@ input:focus,select:focus,textarea:focus{border-color:#1b7a9c!important;box-shado
 .table-action[disabled]{opacity:.45;cursor:not-allowed}
 .faq{border-top:1px dashed var(--line);padding:10px 4px}.faq summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--ink)}
 .faq p{margin:8px 0 2px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+
+/* ---- jalur evakuasi relawan di peta ---- */
+.evac-line{fill:none;stroke:#d6336c;stroke-width:7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:12 9;animation:evacflow 1s linear infinite;pointer-events:none;filter:drop-shadow(0 0 3px #ffffffcc)}
+@keyframes evacflow{to{stroke-dashoffset:-21}}
+@media(prefers-reduced-motion:reduce){.evac-line{animation:none}}
+.legend-evac{display:inline-block;width:20px;height:5px;border-radius:3px;background:#d6336c;margin-right:6px;vertical-align:middle}
