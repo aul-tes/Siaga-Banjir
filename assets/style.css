@@ -61,7 +61,8 @@
 .report-marker .house-tag{text-anchor:start;font:700 9px 'Plus Jakarta Sans',sans-serif;fill:#0d3f67;paint-order:stroke;stroke:#fff;stroke-width:3px}
 .report-marker.hit circle{stroke:#f2c200;stroke-width:6}
 .road-code{display:inline-block;font-size:9px;font-weight:700;background:#dfeff7;color:#146c91;border-radius:5px;padding:1px 5px;margin-right:6px}
-.task-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.task-meta{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+.task-meta b{font-weight:700}
 .chip{font-size:9px;font-weight:700;border-radius:999px;padding:2px 8px;background:#eef6f9;color:#3d6a82}
 .chip.evac{background:#e1f1fb;color:#0e709f}.chip.lap{background:#fff2d9;color:#9a6112}.chip.house{background:#e3f6ef;color:#17705c}
 .task-row .actions{display:flex;gap:6px;align-items:center}
