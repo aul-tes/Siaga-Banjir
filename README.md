@@ -34,6 +34,9 @@ Versi statis dari SiagaBanjir: tanpa PHP/XAMPP/MySQL. Antarmuka = JavaScript (ES
 - Admin: Laporan hanya berisi laporan masuk; **Verifikasi** aktif setelah relawan menyelesaikan tugas. Evakuasi & rute tanpa form minta evakuasi. Koordinasi relawan menampilkan nama pelaksana, tanpa tombol ambil/selesaikan.
 - Koleksi baru `feedback` — **tempel ulang `firestore.rules`** lalu Publish.
 
+## Cek versi yang tayang
+Footer aplikasi menampilkan penanda versi (mis. `v4`). Bila tidak muncul setelah hard refresh, berkas baru belum ter-deploy. Berkas CSS/JS diberi `?v=4` agar cache browser tidak memakai versi lama (naikkan angkanya tiap rilis).
+
 ## Peran Relawan
 - Menu Laporan banjir tidak ada untuk Relawan; laporan warga ditangani lewat **Koordinasi relawan** (antrean → ambil → selesaikan). Laporan yang sudah selesai punya tombol **Minta verifikasi** (Admin melihat penanda 🔔 dan lencana di menu Laporan banjir).
 - Evakuasi & rute: daftar hanya berisi tugas yang diambil relawan itu; jalurnya digambar di peta dengan warna merah muda beranimasi + panah arah.

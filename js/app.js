@@ -6,6 +6,7 @@ import * as SEED from './seed.js';
 import { Stack, Queue, LinkedList, Tree, Graph } from './structures.js';
 
 const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const BUILD = 'v4';
 const $ = s => document.querySelector(s), root = $('#root');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const email = u => `${u.trim().toLowerCase()}@siagabanjir.app`;
@@ -90,9 +91,12 @@ async function takeTask(key) {
 async function completeTask(key) {
   const [t, id] = key.split(':'); const b = writeBatch(db);
   if (t === 'e') { const e = S.evac.find(x => x.id === id), w = S.wilayah.find(x => x.id === e.shelter);
-    b.update(doc(db, 'evac', id), { status: 'Selesai', finished: Date.now() }); if (w) b.update(doc(db, 'wilayah', w.id), { occupants: Math.min(w.capacity, w.occupants + e.people) }); }
-  else b.update(doc(db, 'reports', id), { task_status: 'Selesai', finished: Date.now() });
+    b.update(doc(db, 'evac', id), { status: 'Selesai', finished: Date.now(), assigned: e.assigned || U.uid, assigned_name: e.assigned_name || U.name }); if (w) b.update(doc(db, 'wilayah', w.id), { occupants: Math.min(w.capacity, w.occupants + e.people) }); }
+  else { const r = S.reports.find(x => x.id === id); b.update(doc(db, 'reports', id), { task_status: 'Selesai', finished: Date.now(), assigned: r.assigned || U.uid, assigned_name: r.assigned_name || U.name }); }
   await b.commit();
+  if (t === 'r') {   // laporan selesai → tawarkan langsung minta verifikasi Admin (bisa juga nanti lewat tombol di bagian Selesai)
+    if (confirm('Tugas laporan selesai.\n\nMinta Admin memverifikasi laporan ini sekarang?')) { await updateDoc(doc(db, 'reports', id), { verify_requested: true, verify_requested_at: Date.now() }); flash('Tugas selesai & permintaan verifikasi dikirim ke Admin.'); }
+    else flash('Tugas selesai. Klik "Minta verifikasi" di bagian Selesai bila sudah siap.'); }
 }
 
 /* ---------- sirine & suara ---------- */
@@ -207,7 +211,7 @@ P.evacuation = () => { const N = S.nodes.filter(n => n.kind !== 'junction'), rel
   <section class="panel" style="margin-top:18px"><div class="panel-head"><b>${U.role === 'Admin' ? 'Semua permintaan' : rel ? 'Tugas evakuasi yang kuambil' : 'Permintaan saya'}</b><span class="tiny-count">${mineEv.length}</span></div>${mineEv.map(e => `<div class="task-row"><div><b>Rumah ${esc(e.house)}</b> • ${e.people} orang<div class="task-meta">${esc(e.route || 'Rute belum tersedia')} ${e.distance ? '• jarak ' + e.distance : ''} • ${fmt(e.created)}</div></div>${chip(e.status)}</div>`).join('') || `<p class="empty">${rel ? 'Belum ada tugas evakuasi yang kamu ambil.' : 'Belum ada permintaan.'}</p>`}</section>`; };
 P.volunteer = () => { const adm = U.role === 'Admin', q = workQueue().a, act = workItems(['Diproses']), allDone = workItems(['Selesai']), recent = new Set(allDone.slice(-5).map(i => i.key)),
     done = allDone.filter(i => recent.has(i.key) || (i.kind === 'Laporan' && i.status !== 'Terverifikasi')).reverse();   // laporan belum terverifikasi tetap tampil
-  const nm = i => i.assigned_name || (S.users.find(u => u.id === i.assigned) || {}).name || '-';   // nama relawan pelaksana
+  const nm = i => i.assigned_name || (i.assigned === U.uid ? U.name : (S.users.find(u => u.id === i.assigned) || {}).name) || '(nama belum tercatat)';   // nama relawan pelaksana
   // Laporan selesai: label Selesai + (relawan pelaksana) tombol Minta verifikasi agar Admin memverifikasi
   const doneBtn = i => i.kind !== 'Laporan' ? chip('Selesai')
     : `<div class="actions">${chip('Selesai')}${i.status === 'Terverifikasi' ? chip('Terverifikasi') : i.verify_requested ? '<span class="status wait">Menunggu verifikasi Admin</span>' : (!adm && i.assigned === U.uid ? `<button class="btn small primary" data-reqver="${i.id}">Minta verifikasi</button>` : '')}</div>`;
@@ -273,7 +277,7 @@ function render() {
   root.innerHTML = `<div><div class="haze h1"></div><div class="haze h2"></div><div class="main-area"><header class="topnav"><a class="brand" href="#dashboard"><span class="logo">SB</span><span><b>SiagaBanjir</b><small>FLOOD RESPONSE</small></span></a>
   <nav class="top-menu">${NAV[U.role].map(n => `<a class="${page === n[0] ? 'active' : ''}" href="#${n[0]}">${n[1]}${badgeOf(n[0]) ? ` <span class="tiny-count">${badgeOf(n[0])}</span>` : ''}</a>`).join('')}</nav>
   <div class="top-actions"><span class="system-live"><i></i> Real-time</span><button class="btn small outline" id="soundToggle">🔔 Suara: ${soundOn ? 'aktif' : 'mati'}</button><div class="profile"><span class="avatar">${esc(U.name[0].toUpperCase())}</span><div><b>${esc(U.name)}</b><small>${U.role}</small></div></div><button class="btn small primary" id="logout">Keluar</button></div></header>
-  <div class="vertical-social app-vert"><span>KETINTANG</span><span>SURABAYA</span><span>${esc((NAV[U.role].find(n => n[0] === page) || [page, page.toUpperCase()])[1].toUpperCase())}</span></div><main class="content"><div id="alertBanner" class="${bc}" role="alert">${bh}</div>${flashMsg ? `<div class="flash ${flashMsg[1]}">${esc(flashMsg[0])}</div>` : ''}${volNotice()}${P[page]()}<footer><span>© 2026 SiagaBanjir • Ketintang, Surabaya</span><span>Mendukung SDG 11 &amp; 13</span></footer></main></div></div>`;
+  <div class="vertical-social app-vert"><span>KETINTANG</span><span>SURABAYA</span><span>${esc((NAV[U.role].find(n => n[0] === page) || [page, page.toUpperCase()])[1].toUpperCase())}</span></div><main class="content"><div id="alertBanner" class="${bc}" role="alert">${bh}</div>${flashMsg ? `<div class="flash ${flashMsg[1]}">${esc(flashMsg[0])}</div>` : ''}${volNotice()}${P[page]()}<footer><span>© 2026 SiagaBanjir • Ketintang, Surabaya</span><span>Mendukung SDG 11 &amp; 13 • ${BUILD}</span></footer></main></div></div>`;
   document.body.className = 'app-shell ocean-app'; bind(); checkSiren();
 }
 let loginMode = 'beranda', seeded = true;
