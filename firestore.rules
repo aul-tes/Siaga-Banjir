@@ -34,6 +34,11 @@ service cloud.firestore {
     match /reports/{d}   { allow read: if signedIn();
                            allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
                            allow update: if staff(); }
+    match /feedback/{d} { allow read: if admin() || (signedIn() && resource.data.uid == request.auth.uid);
+                          allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+                                        && request.resource.data.role == role() && request.resource.data.status == 'Baru'
+                                        && request.resource.data.message.size() <= 1000;
+                          allow update: if admin(); }
     match /evac/{d}      { allow read: if staff() || (signedIn() && resource.data.uid == request.auth.uid);
                            allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
                            allow update: if staff(); }

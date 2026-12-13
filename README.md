@@ -29,6 +29,11 @@ Versi statis dari SiagaBanjir: tanpa PHP/XAMPP/MySQL. Antarmuka = JavaScript (ES
 - Setelah disetujui, menu relawan terbuka otomatis (profil dipantau real-time, tidak perlu keluar-masuk).
 - **Wajib**: tempel ulang isi `firestore.rules` yang baru ke Firebase Console → Firestore → Rules → **Publish**.
 
+## Bantuan & masukan, peran Admin
+- Menu **Bantuan & masukan** (Warga & Relawan): FAQ + form masukan. Admin melihat semua masukan dan menandainya *Ditangani*.
+- Admin: Laporan hanya berisi laporan masuk; **Verifikasi** aktif setelah relawan menyelesaikan tugas. Evakuasi & rute tanpa form minta evakuasi. Koordinasi relawan menampilkan nama pelaksana, tanpa tombol ambil/selesaikan.
+- Koleksi baru `feedback` — **tempel ulang `firestore.rules`** lalu Publish.
+
 ## Alat sensor (ESP32)
 `api.php?action=sensor_push` tidak ada lagi. Alat dapat memperbarui `sensors/{id}.water_cm` lewat Firestore REST API (butuh akun/token atau aturan khusus), atau gunakan Cloud Function HTTP bila ingin memakai kunci API per sensor.
 
